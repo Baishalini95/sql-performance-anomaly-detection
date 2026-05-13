@@ -1,0 +1,15 @@
+# Reports (contain server data)
+report_*.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
+.sixth/

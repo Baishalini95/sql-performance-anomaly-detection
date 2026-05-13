@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SQL Server Anomaly Detection</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e0e0e0; min-height: 100vh; }
+
+    header {
+      background: linear-gradient(135deg, #1a1f2e, #0d47a1);
+      padding: 20px 32px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid #1e3a6e;
+    }
+    header h1 { font-size: 1.4rem; color: #fff; display: flex; align-items: center; gap: 10px; }
+    header h1 span { font-size: 1.6rem; }
+    .server-badge { background: #1e3a6e; padding: 6px 14px; border-radius: 20px; font-size: 0.8rem; color: #90caf9; }
+
+    .toolbar { padding: 16px 32px; display: flex; gap: 12px; align-items: center; background: #13161f; border-bottom: 1px solid #1e2535; }
+    .btn { padding: 9px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; transition: all 0.2s; }
+    .btn-primary { background: #1565c0; color: #fff; }
+    .btn-primary:hover { background: #1976d2; }
+    .btn-primary:disabled { background: #37474f; color: #78909c; cursor: not-allowed; }
+    .btn-secondary { background: #1e2535; color: #90caf9; border: 1px solid #1e3a6e; }
+    .btn-secondary:hover { background: #263045; }
+    #status { font-size: 0.82rem; color: #78909c; margin-left: 8px; }
+    #status.running { color: #ffb300; }
+    #status.done { color: #66bb6a; }
+    #status.error { color: #ef5350; }
+
+    .main { padding: 24px 32px; }
+
+    /* Summary cards */
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .card { background: #1a1f2e; border-radius: 10px; padding: 18px 20px; border: 1px solid #1e2535; }
+    .card .label { font-size: 0.75rem; color: #78909c; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .card .value { font-size: 2rem; font-weight: 700; }
+    .card.red .value { color: #ef5350; }
+    .card.orange .value { color: #ffb300; }
+    .card.green .value { color: #66bb6a; }
+    .card.blue .value { color: #42a5f5; }
+
+    /* Sections */
+    .section { margin-bottom: 28px; }
+    .section-title { font-size: 0.9rem; font-weight: 600; color: #90caf9; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid #1e2535; }
+
+    /* Anomaly table */
+    table { width: 100%; border-collapse: collapse; background: #1a1f2e; border-radius: 10px; overflow: hidden; }
+    th { background: #13161f; padding: 11px 16px; text-align: left; font-size: 0.78rem; color: #78909c; text-transform: uppercase; letter-spacing: 0.5px; }
+    td { padding: 11px 16px; font-size: 0.85rem; border-top: 1px solid #1e2535; vertical-align: top; }
+    tr:hover td { background: #1e2535; }
+
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+    .badge.HIGH { background: #b71c1c33; color: #ef5350; border: 1px solid #b71c1c55; }
+    .badge.MEDIUM { background: #e65100333; color: #ffb300; border: 1px solid #e6510055; }
+    .badge.LOW { background: #1b5e2033; color: #66bb6a; border: 1px solid #1b5e2055; }
+
+    /* Recommendations */
+    .rec-list { display: grid; gap: 12px; }
+    .rec-card { background: #1a1f2e; border: 1px solid #1e2535; border-radius: 10px; padding: 16px 18px; border-left: 3px solid #1565c0; }
+    .rec-area { font-size: 0.75rem; color: #42a5f5; font-weight: 600; text-transform: uppercase; margin-bottom: 6px; }
+    .rec-action { font-size: 0.88rem; color: #cfd8dc; line-height: 1.5; }
+    .rec-query { margin-top: 8px; font-size: 0.78rem; color: #78909c; background: #13161f; padding: 8px 12px; border-radius: 6px; font-family: monospace; white-space: pre-wrap; word-break: break-all; }
+
+    /* Metrics grid */
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .metric-box { background: #1a1f2e; border: 1px solid #1e2535; border-radius: 10px; padding: 16px; }
+    .metric-box h4 { font-size: 0.8rem; color: #90caf9; text-transform: uppercase; margin-bottom: 12px; }
+    .metric-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #1e2535; font-size: 0.82rem; }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-row .mkey { color: #90a4ae; }
+    .metric-row .mval { color: #e0e0e0; font-weight: 500; }
+
+    .empty { text-align: center; padding: 40px; color: #37474f; font-size: 0.9rem; }
+    .timestamp { font-size: 0.78rem; color: #546e7a; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1><span>🛡️</span> SQL Server Performance Anomaly Detection</h1>
+  <span class="server-badge" id="server-badge">Not connected</span>
+</header>
+
+<div class="toolbar">
+  <button class="btn btn-primary" id="runBtn" onclick="runAgent()">▶ Run Agent Now</button>
+  <button class="btn btn-secondary" onclick="loadLatest()">🔄 Refresh</button>
+  <span id="status"></span>
+</div>
+
+<div class="main">
+  <div id="timestamp" class="timestamp"></div>
+
+  <!-- Summary Cards -->
+  <div class="cards">
+    <div class="card red"><div class="label">High Anomalies</div><div class="value" id="c-high">—</div></div>
+    <div class="card orange"><div class="label">Medium Anomalies</div><div class="value" id="c-medium">—</div></div>
+    <div class="card blue"><div class="label">Total Anomalies</div><div class="value" id="c-total">—</div></div>
+    <div class="card green"><div class="label">Recommendations</div><div class="value" id="c-recs">—</div></div>
+  </div>
+
+  <!-- Anomalies -->
+  <div class="section">
+    <div class="section-title">⚠️ Anomalies Detected</div>
+    <div id="anomalies-container"><div class="empty">No data yet — click Run Agent Now</div></div>
+  </div>
+
+  <!-- Recommendations -->
+  <div class="section">
+    <div class="section-title">💡 Recommendations & Action Plan</div>
+    <div id="recs-container"><div class="empty">No data yet</div></div>
+  </div>
+
+  <!-- Raw Metrics -->
+  <div class="section">
+    <div class="section-title">📊 Collected Metrics Summary</div>
+    <div id="metrics-container" class="metrics-grid"></div>
+  </div>
+</div>
+
+<script>
+  async function runAgent() {
+    const btn = document.getElementById('runBtn');
+    const status = document.getElementById('status');
+    btn.disabled = true;
+    status.className = 'running';
+    status.textContent = '⏳ Running agent, please wait...';
+    try {
+      const res = await fetch('/run', { method: 'POST' });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      renderReport(data);
+      status.className = 'done';
+      status.textContent = '✅ Completed at ' + new Date().toLocaleTimeString();
+    } catch (e) {
+      status.className = 'error';
+      status.textContent = '❌ Error: ' + e.message;
+    }
+    btn.disabled = false;
+  }
+
+  async function loadLatest() {
+    const status = document.getElementById('status');
+    try {
+      const res = await fetch('/latest');
+      const data = await res.json();
+      if (data.error) { status.className='error'; status.textContent='No report found yet.'; return; }
+      renderReport(data);
+      status.className = 'done';
+      status.textContent = '✅ Loaded latest report';
+    } catch(e) {
+      status.className = 'error';
+      status.textContent = '❌ ' + e.message;
+    }
+  }
+
+  function renderReport(data) {
+    document.getElementById('server-badge').textContent = (data.server || '') + ' / ' + (data.database || '');
+    document.getElementById('timestamp').textContent = '🕐 Report generated: ' + (data.timestamp || '');
+
+    const anomalies = data.anomalies || [];
+    const recs = data.recommendations || [];
+
+    const high = anomalies.filter(a => a.severity === 'HIGH').length;
+    const med = anomalies.filter(a => a.severity === 'MEDIUM').length;
+    document.getElementById('c-high').textContent = high;
+    document.getElementById('c-medium').textContent = med;
+    document.getElementById('c-total').textContent = anomalies.length;
+    document.getElementById('c-recs').textContent = recs.length;
+
+    // Anomalies table
+    const ac = document.getElementById('anomalies-container');
+    if (!anomalies.length) {
+      ac.innerHTML = '<div class="empty">✅ No anomalies detected</div>';
+    } else {
+      ac.innerHTML = `<table>
+        <thead><tr><th>Severity</th><th>Metric</th><th>Value</th><th>Detail</th></tr></thead>
+        <tbody>${anomalies.map(a => `
+          <tr>
+            <td><span class="badge ${a.severity}">${a.severity}</span></td>
+            <td>${a.metric || ''}</td>
+            <td>${a.value !== undefined ? a.value : '—'}</td>
+            <td>${a.detail || ''}</td>
+          </tr>`).join('')}
+        </tbody></table>`;
+    }
+
+    // Recommendations
+    const rc = document.getElementById('recs-container');
+    if (!recs.length) {
+      rc.innerHTML = '<div class="empty">No recommendations</div>';
+    } else {
+      rc.innerHTML = `<div class="rec-list">${recs.map(r => `
+        <div class="rec-card">
+          <div class="rec-area">${r.area || ''}</div>
+          <div class="rec-action">${r.action || ''}</div>
+          ${r.query ? `<div class="rec-query">${r.query}</div>` : ''}
+        </div>`).join('')}</div>`;
+    }
+
+    // Metrics summary
+    const mc = document.getElementById('metrics-container');
+    const summary = data.raw_metrics_summary || {};
+    mc.innerHTML = Object.entries(summary).map(([k, v]) => `
+      <div class="metric-box">
+        <h4>${k.replace(/_/g,' ')}</h4>
+        <div class="metric-row"><span class="mkey">Records collected</span><span class="mval">${typeof v === 'object' ? JSON.stringify(v) : v}</span></div>
+      </div>`).join('');
+  }
+
+  // Auto-load latest on page open
+  loadLatest();
+</script>
+</body>
+</html>
