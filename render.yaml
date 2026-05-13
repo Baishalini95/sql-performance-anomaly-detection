@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: sql-anomaly-detection
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py
+    envVars:
+      - key: SQL_SERVER
+        sync: false
+      - key: SQL_DATABASE
+        sync: false
+      - key: SQL_USERNAME
+        sync: false
+      - key: SQL_PASSWORD
+        sync: false

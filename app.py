@@ -3,6 +3,9 @@ import glob
 import os
 from flask import Flask, render_template, jsonify
 from agent import run_agent
+from dotenv import load_dotenv
+
+load_dotenv()
 
 app = Flask(__name__)
 
@@ -27,4 +30,5 @@ def latest():
         return jsonify(json.load(f))
 
 if __name__ == "__main__":
-    app.run(debug=False, port=5050)
+    port = int(os.environ.get("PORT", 5050))
+    app.run(debug=False, host="0.0.0.0", port=port)
