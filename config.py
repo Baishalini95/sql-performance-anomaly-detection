@@ -2,7 +2,7 @@ import os
 
 DB_CONFIG = {
     "server": os.getenv("SQL_SERVER", "localhost"),
-    "database": os.getenv("SQL_DATABASE", "master"),
+    "database": os.getenv("SQL_DATABASE", "DemoDB"),
     "username": os.getenv("SQL_USERNAME", "sa"),
     "password": os.getenv("SQL_PASSWORD", "Admin@1234"),
     "driver": "{ODBC Driver 18 for SQL Server}",
