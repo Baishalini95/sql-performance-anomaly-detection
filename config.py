@@ -20,3 +20,5 @@ THRESHOLDS = {
 }
 
 SCHEDULE = "daily"   # daily | weekly | monthly
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")  # get free key at https://console.groq.com

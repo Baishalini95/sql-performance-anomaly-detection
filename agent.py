@@ -1,11 +1,12 @@
 import json
 import pyodbc
-from datetime import datetime
+from datetime import datetime, timezone
 
 from config import DB_CONFIG
 from collectors import collect_all
 from anomaly_detector import detect
 from recommender import build_recommendations
+from llm_analyzer import analyze
 
 
 def connect() -> pyodbc.Connection:
@@ -22,7 +23,8 @@ def connect() -> pyodbc.Connection:
 
 
 def run_agent() -> dict:
-    print(f"[{datetime.utcnow().isoformat()}] Connecting to {DB_CONFIG['server']}...")
+    now = datetime.now(timezone.utc).isoformat()
+    print(f"[{now}] Connecting to {DB_CONFIG['server']}...")
     conn = connect()
 
     print("Collecting metrics...")
@@ -36,17 +38,29 @@ def run_agent() -> dict:
     missing_indexes = metrics.get("missing_indexes", [])
     recommendations = build_recommendations(anomalies, missing_indexes)
 
+    metrics_summary = {
+        k: len(v) if isinstance(v, list) else v
+        for k, v in metrics.items()
+    }
+
+    print("Running Groq LLM analysis...")
+    try:
+        llm_diagnosis = analyze(
+            anomalies, recommendations, metrics_summary,
+            DB_CONFIG["server"], DB_CONFIG["database"]
+        )
+    except Exception as e:
+        llm_diagnosis = f"LLM analysis unavailable: {e}"
+
     report = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "server": DB_CONFIG["server"],
         "database": DB_CONFIG["database"],
         "anomalies_found": len(anomalies),
         "anomalies": anomalies,
         "recommendations": recommendations,
-        "raw_metrics_summary": {
-            k: len(v) if isinstance(v, list) else v
-            for k, v in metrics.items()
-        },
+        "llm_diagnosis": llm_diagnosis,
+        "raw_metrics_summary": metrics_summary,
     }
 
     _print_report(report)
@@ -76,11 +90,14 @@ def _print_report(report: dict):
             print(f"  [{r['area']}] {r['action']}")
             if r.get("query"):
                 print(f"    Query: {r['query'][:120]}...")
+    if report.get("llm_diagnosis"):
+        print("\n--- Groq LLM Diagnosis ---")
+        print(report["llm_diagnosis"])
     print("=" * 60 + "\n")
 
 
 def _save_report(report: dict):
-    filename = f"report_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.json"
+    filename = f"report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
     with open(filename, "w") as f:
         json.dump(report, f, indent=2, default=str)
     print(f"Report saved to {filename}")
